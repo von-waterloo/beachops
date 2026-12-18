@@ -163,6 +163,14 @@ class Settings(BaseSettings):
     transcribe_model: str = Field(
         default="gpt-4o-mini-transcribe-2025-12-15", alias="TRANSCRIBE_MODEL"
     )
+    # auto = local faster-whisper if OpenAI STT is unavailable (401/network/5xx).
+    transcribe_fallback: Literal["auto", "off"] = Field(
+        default="auto", alias="TRANSCRIBE_FALLBACK"
+    )
+    local_transcribe_model: str = Field(
+        default="small", alias="LOCAL_TRANSCRIBE_MODEL"
+    )
+    local_transcribe_dir: str = Field(default="", alias="LOCAL_TRANSCRIBE_DIR")
     embedding_model: str = Field(default="text-embedding-3-small", alias="EMBEDDING_MODEL")
     log_level: str = Field(default="INFO", alias="LOG_LEVEL")
     default_branch: str = Field(default="dev", alias="DEFAULT_BRANCH")
@@ -279,6 +287,13 @@ class Settings(BaseSettings):
             return branches or ["dev"]
         branches = [part.strip() for part in str(value).split(",") if part.strip()]
         return branches or ["dev"]
+
+    @field_validator("openai_api_key", mode="before")
+    @classmethod
+    def strip_openai_api_key(cls, value: object) -> object:
+        if value is None:
+            return value
+        return str(value).strip().strip('"').strip("'")
 
     @field_validator("workspace_path", mode="before")
     @classmethod
