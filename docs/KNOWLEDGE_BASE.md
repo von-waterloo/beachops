@@ -41,7 +41,9 @@
 новому пользователю репо подставится само при первом `/start`.
 
 Репозиторий должен быть доступен Cursor (Dashboard → GitHub) и разрешён
-политикой `REPOSITORY_POLICY_JSON` (пустой JSON = open mode).
+политикой `REPOSITORY_POLICY_JSON` (пустой JSON = open mode). Если после
+`/repo add` Cursor его не видит, бот оставляет ссылку на интеграции — доступ
+GitHub App сам не выдаёт.
 
 ### 3. Выберите режим
 

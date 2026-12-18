@@ -338,7 +338,13 @@ def create_app() -> FastAPI:
         )
         if make_active:
             await context.agent_slots.sync_active_slot_repo(principal.user_id, repo)
-        return _repo_json(repo)
+        payload = _repo_json(repo)
+        visible, token_key = await _cursor_repo_visibility(
+            context, principal.user_id, github_url
+        )
+        payload["cursorVisible"] = visible
+        payload["cursorTokenKey"] = token_key
+        return payload
 
     @app.get("/api/auth/github/status")
     async def github_oauth_status(
@@ -1578,6 +1584,23 @@ def _job_json(job) -> dict:
         "cacheReadTokens": getattr(job, "cache_read_tokens", None),
         "cacheWriteTokens": getattr(job, "cache_write_tokens", None),
     }
+
+
+async def _cursor_repo_visibility(context, user_id: int, github_url: str) -> tuple[bool | None, str | None]:
+    """(visible, token key). visible is None when the Cursor catalog could not be loaded."""
+    from beachops.services.cursor_health import CursorHealthService
+
+    try:
+        token_key = await context.users.get_cursor_token_key(user_id)
+        visible = await CursorHealthService(context).repository_visible(
+            token_key,
+            github_url,
+            refresh=True,
+        )
+    except Exception:
+        logger.warning("Cursor repo access check failed", exc_info=True)
+        return None, None
+    return visible, token_key
 
 
 def _repo_json(repo) -> dict:

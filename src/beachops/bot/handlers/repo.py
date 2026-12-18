@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import logging
+
 from telegram import Update
 from telegram.ext import ContextTypes
 
 from beachops.app_context import AppContext
+from beachops.domain.cursor_tokens import cursor_token_label
+from beachops.services.cursor_health import CursorHealthService
 from beachops.services.inline_keyboards import repo_list_keyboard
 from beachops.services.repo_parse import MAX_ALIAS_LEN, parse_repo_add_args, repo_add_usage
 from beachops.services.ui_copy import (
@@ -15,9 +19,12 @@ from beachops.services.ui_copy import (
     repo_list_line,
     repo_not_found,
     repo_not_allowed,
+    repo_cursor_not_visible,
     repo_saved,
     repo_switched,
 )
+
+logger = logging.getLogger(__name__)
 
 
 async def repo_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -63,7 +70,11 @@ async def repo_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             default_branch=parsed.default_branch,
             make_active=make_active,
         )
-        await update.message.reply_text(repo_saved(repo.alias, is_active=repo.is_active))
+        text = repo_saved(repo.alias, is_active=repo.is_active)
+        note = await _cursor_access_note(app, user.id, repo.github_url)
+        if note:
+            text = f"{text}\n\n{note}"
+        await update.message.reply_text(text)
         return
 
     if len(args) == 1:
@@ -87,3 +98,20 @@ async def repo_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         "\n".join(lines),
         reply_markup=repo_list_keyboard(repos),
     )
+
+
+async def _cursor_access_note(app: AppContext, user_id: int, github_url: str) -> str | None:
+    """Warn when the active Cursor token's GitHub App cannot see this repo."""
+    try:
+        token_key = await app.users.get_cursor_token_key(user_id)
+        visible = await CursorHealthService(app).repository_visible(
+            token_key,
+            github_url,
+            refresh=True,
+        )
+    except Exception:
+        logger.warning("Cursor repo access check failed", exc_info=True)
+        return None
+    if visible is False:
+        return repo_cursor_not_visible(cursor_token_label(token_key))
+    return None

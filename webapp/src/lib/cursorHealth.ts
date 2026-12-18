@@ -1,5 +1,8 @@
 import { apiFetch } from './api'
 
+export const CURSOR_GITHUB_INTEGRATIONS_URL =
+  'https://cursor.com/dashboard?tab=integrations'
+
 export interface CursorTokenHealth {
   tokenKey: string
   ok: boolean

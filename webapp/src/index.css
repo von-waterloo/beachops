@@ -1329,6 +1329,23 @@ main {
   font-size: 0.72rem;
 }
 
+.inline-warn {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  display: grid;
+  gap: 4px;
+  border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
+  border-radius: 13px;
+  color: color-mix(in srgb, var(--warning) 72%, var(--ink));
+  background: color-mix(in srgb, var(--warning) 10%, var(--surface));
+  font-size: 0.72rem;
+}
+
+.inline-warn a {
+  color: inherit;
+  font-weight: 650;
+}
+
 .card-list,
 .repo-grid {
   display: grid;

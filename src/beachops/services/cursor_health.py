@@ -29,6 +29,42 @@ class TokenHealth:
     has_active_repo: bool | None = None
 
 
+def repo_url_visible(urls: list[str], github_url: str) -> bool:
+    """True when ``github_url`` is the same GitHub repo as one catalog entry."""
+    target = _canonical_repo_url(github_url)
+    if target is None:
+        return False
+    return any(_canonical_repo_url(url) == target for url in urls)
+
+
+def cached_repo_visible(raw: str | bytes | None, github_url: str) -> bool | None:
+    """True/False for a stored catalog JSON list; None when the catalog is unknown."""
+    if raw is None:
+        return None
+    if isinstance(raw, bytes):
+        raw = raw.decode()
+    try:
+        payload = json.loads(raw)
+    except Exception:
+        return None
+    if not isinstance(payload, list):
+        return None
+    return repo_url_visible([str(item) for item in payload], github_url)
+
+
+def _canonical_repo_url(url: str) -> str | None:
+    from beachops.services.repo_parse import normalize_github_repo_url
+    from beachops.services.repository_policy import (
+        RepositoryPolicyError,
+        normalize_github_url,
+    )
+
+    try:
+        return normalize_github_url(normalize_github_repo_url(url))
+    except RepositoryPolicyError:
+        return None
+
+
 class CursorHealthService:
     def __init__(self, app: AppContext) -> None:
         self._app = app
@@ -113,6 +149,22 @@ class CursorHealthService:
         )
         return urls
 
+    async def repository_visible(
+        self,
+        token_key: str,
+        github_url: str,
+        *,
+        refresh: bool = False,
+    ) -> bool | None:
+        """Whether Cursor's GitHub App can see ``github_url``.
+
+        None means the catalog could not be loaded (rate limit or API error),
+        so callers must not warn.
+        """
+        await self.list_repositories(token_key, force_refresh=refresh)
+        raw = await self._app.redis.get(self._repos_key(token_key))
+        return cached_repo_visible(raw, github_url)
+
     @staticmethod
     def _identity_from_me(payload: dict[str, Any]) -> str | None:
         for field in ("email", "userEmail", "name", "apiKeyName", "id"):
@@ -150,11 +202,9 @@ class CursorHealthService:
                     key, force_refresh=force_refresh and key == token_key
                 )
                 has_active = None
-                if active_repo_url:
-                    normalized = active_repo_url.rstrip("/").lower()
-                    has_active = any(
-                        url.rstrip("/").lower() == normalized for url in repos
-                    ) if repos else None
+                if active_repo_url and key == token_key:
+                    raw = await self._app.redis.get(self._repos_key(key))
+                    has_active = cached_repo_visible(raw, active_repo_url)
                 tokens.append(
                     {
                         "tokenKey": key,

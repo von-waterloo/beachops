@@ -13,6 +13,8 @@ class CursorTokenKey(str, Enum):
 
 DEFAULT_CURSOR_TOKEN_KEY = CursorTokenKey.MT.value
 
+CURSOR_GITHUB_INTEGRATIONS_URL = "https://cursor.com/dashboard?tab=integrations"
+
 CURSOR_TOKEN_LABELS: dict[str, str] = {
     CursorTokenKey.MT.value: "mt",
     CursorTokenKey.MT2.value: "mt2",

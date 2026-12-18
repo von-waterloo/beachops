@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import {
   Activity,
@@ -38,6 +38,7 @@ import {
   type GithubRemoteRepo,
 } from '../lib/github'
 import {
+  CURSOR_GITHUB_INTEGRATIONS_URL,
   fetchCursorHealth,
   type CursorHealthSnapshot,
 } from '../lib/cursorHealth'
@@ -72,7 +73,11 @@ interface Props {
   onSelectJob?: (jobId: string, runtime?: string | null) => void
   onRefresh: () => void
   onDecision: (approvalId: string, decision: Decision, revision?: string) => Promise<void>
-  onAddRepository?: (input: { url: string; branch?: string }) => Promise<void>
+  onAddRepository?: (input: { url: string; branch?: string }) => Promise<{
+    url?: string
+    cursorVisible?: boolean | null
+    cursorTokenKey?: string | null
+  } | void>
   onUpdateRepository?: (repoId: string, input: { branch?: string; makeActive?: boolean }) => Promise<void>
   onSetSelfImprove?: (input: { enabled: boolean; repoUrl?: string | null }) => Promise<void>
   onCreateAgent?: () => Promise<void>
@@ -117,16 +122,45 @@ function preferredBranch(branches: string[], defaultBranch: string): string {
   return nonProtected ?? branches[0] ?? defaultBranch
 }
 
-function CursorHealthPanel() {
+function RepoAccessNotice({ tokenKey }: { tokenKey?: string | null }) {
+  const who = tokenKey ? ` (${tokenKey})` : ''
+  return (
+    <div className="inline-warn" role="status">
+      <strong>Cursor{who} не видит этот репозиторий.</strong>
+      <span>
+        Cloud Agent не откроет его, пока GitHub App не получит доступ.{' '}
+        <a href={CURSOR_GITHUB_INTEGRATIONS_URL} target="_blank" rel="noreferrer">
+          Открыть интеграции Cursor
+        </a>
+      </span>
+    </div>
+  )
+}
+
+function CursorHealthPanel({
+  activeRepoUrl,
+  onActiveRepoVisible,
+}: {
+  activeRepoUrl?: string | null
+  onActiveRepoVisible?: (visible: boolean | null, tokenKey: string | null) => void
+}) {
   const [health, setHealth] = useState<CursorHealthSnapshot | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const reportRef = useRef(onActiveRepoVisible)
+  reportRef.current = onActiveRepoVisible
+
+  const applyHealth = useCallback((next: CursorHealthSnapshot) => {
+    setHealth(next)
+    const active = next.tokens.find((token) => token.active)
+    reportRef.current?.(active?.hasActiveRepo ?? null, active?.tokenKey ?? null)
+  }, [])
 
   const refresh = async (force = false) => {
     setLoading(true)
     setError(null)
     try {
-      setHealth(await fetchCursorHealth(force))
+      applyHealth(await fetchCursorHealth(force))
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Не удалось проверить Cursor API')
     } finally {
@@ -135,11 +169,28 @@ function CursorHealthPanel() {
   }
 
   useEffect(() => {
-    void refresh(false)
-  }, [])
+    let cancelled = false
+    setLoading(true)
+    setError(null)
+    void fetchCursorHealth(false)
+      .then((next) => {
+        if (!cancelled) applyHealth(next)
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Не удалось проверить Cursor API')
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [activeRepoUrl, applyHealth])
 
-  // Silent unless there's an actual problem — no need to show "all good" noise.
-  if (!loading && !error && health?.ok) return null
+  const keyBroken = Boolean(error) || Boolean(health && !health.ok)
+  if (!keyBroken) return null
 
   return (
     <Section eyebrow="Cursor" title="Проблема с доступом">
@@ -1039,6 +1090,26 @@ export function DashboardPanels({
   const [quickBusyUrl, setQuickBusyUrl] = useState<string | null>(null)
   const [repoError, setRepoError] = useState<string | null>(null)
   const [editingBranch, setEditingBranch] = useState<Record<string, string>>({})
+  const [pinnedVisible, setPinnedVisible] = useState<boolean | null>(null)
+  const [pinnedToken, setPinnedToken] = useState<string | null>(null)
+  const [healthVisible, setHealthVisible] = useState<boolean | null>(null)
+  const [healthToken, setHealthToken] = useState<string | null>(null)
+  const checkedUrl = useRef<string | null>(null)
+  const gapRef = useRef<HTMLDivElement>(null)
+  const activeRepoUrl = data.repositories.find((repo) => repo.active)?.url ?? null
+  const showRepoGap = pinnedVisible === false || (pinnedVisible === null && healthVisible === false)
+  const gapToken = pinnedVisible === false ? pinnedToken : healthToken
+
+  useEffect(() => {
+    if (checkedUrl.current && checkedUrl.current === activeRepoUrl) return
+    setPinnedVisible(null)
+    setPinnedToken(null)
+  }, [activeRepoUrl])
+
+  useEffect(() => {
+    if (!showRepoGap) return
+    gapRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [showRepoGap, gapToken])
 
   const policy = data.repositoryPolicy
   const openMode = policy?.openMode ?? true
@@ -1084,10 +1155,15 @@ export function DashboardPanels({
       url,
       branch: branch.trim() || data.defaultBranch || 'dev',
     })
-      .then(() => {
+      .then((created) => {
         setRepoUrl('')
         setRepoBranch(data.defaultBranch || 'dev')
-        feedback('success')
+        const saved = created && typeof created === 'object' ? created : null
+        const visible = saved ? saved.cursorVisible ?? null : null
+        checkedUrl.current = saved?.url || url
+        setPinnedVisible(visible)
+        setPinnedToken(saved?.cursorTokenKey ?? null)
+        feedback(visible === false ? 'warning' : 'success')
       })
       .catch((err: unknown) => {
         feedback('error')
@@ -1281,11 +1357,23 @@ export function DashboardPanels({
             )}
           </Section>
 
+          {showRepoGap && (
+            <div ref={gapRef}>
+              <RepoAccessNotice tokenKey={gapToken} />
+            </div>
+          )}
+
           <RepoPolicyBanner openMode={openMode} allowedCount={allowedRepos.length} />
 
           <SelfImprovePanel data={data} onSetSelfImprove={onSetSelfImprove} />
 
-          <CursorHealthPanel />
+          <CursorHealthPanel
+            activeRepoUrl={activeRepoUrl}
+            onActiveRepoVisible={(visible, tokenKey) => {
+              setHealthVisible(visible)
+              setHealthToken(tokenKey)
+            }}
+          />
           <GithubConnectPanel
             canManage={Boolean(onAddRepository)}
             onPin={(url, branch) => connectRepo(url, branch, { quick: true })}

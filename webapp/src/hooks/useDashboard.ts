@@ -115,7 +115,11 @@ export function useDashboard(pollMs = 15_000) {
     branch?: string
     makeActive?: boolean
   }) => {
-    await apiFetch('/api/repos', {
+    const created = await apiFetch<{
+      url?: string
+      cursorVisible?: boolean | null
+      cursorTokenKey?: string | null
+    }>('/api/repos', {
       method: 'POST',
       body: JSON.stringify({
         url: input.url,
@@ -124,6 +128,7 @@ export function useDashboard(pollMs = 15_000) {
       }),
     })
     await refresh()
+    return created
   }, [refresh])
 
   const updateRepository = useCallback(async (

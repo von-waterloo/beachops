@@ -113,8 +113,11 @@ def resolve_cursor_model(
     if key == CursorModelKey.GEMINI_4.value:
         return _maybe_override(
             ModelSelection(
-                id="gemini-4-argon",
-                params=(ModelParam(id="reasoning_effort", value="high"),),
+                id="gemini-4-hydrogen",
+                params=(
+                    ModelParam(id="context", value="300k"),
+                    ModelParam(id="reasoning_effort", value="high"),
+                ),
             )
         )
     if key == CursorModelKey.OPUS_55.value:

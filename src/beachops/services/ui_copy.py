@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from beachops.domain.cursor_tokens import CURSOR_GITHUB_INTEGRATIONS_URL
 from beachops.domain.models import AgentSlot, MemoryEntry, RepoConfig, UserMode
 
 MODE_LABELS: dict[str, str] = {
@@ -291,6 +292,14 @@ def repo_not_allowed(reason: str | None = None) -> str:
 def repo_saved(alias: str, *, is_active: bool) -> str:
     active = " · активный" if is_active else ""
     return f"✅ Репо · {alias}{active}"
+
+
+def repo_cursor_not_visible(token_label: str) -> str:
+    return (
+        f"Cursor ({token_label}) пока не видит этот репозиторий. "
+        "Cloud Agent не откроет его, пока GitHub App не получит доступ.\n"
+        f"{CURSOR_GITHUB_INTEGRATIONS_URL}"
+    )
 
 
 def repo_switched(alias: str) -> str:
