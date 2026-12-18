@@ -151,6 +151,9 @@ class AppContext:
                 api_key=settings.openai_api_key,
                 model=settings.transcribe_model,
                 prompt=settings.voice_input_transcribe_prompt or None,
+                fallback=settings.transcribe_fallback,
+                local_model=settings.local_transcribe_model,
+                local_dir=settings.local_transcribe_dir or None,
             ),
             speech=SpeechService(
                 api_key=settings.openai_api_key,

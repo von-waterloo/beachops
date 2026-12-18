@@ -16,13 +16,13 @@ from beachops.services.cursor_model_catalog import (
 )
 
 
-def test_resolve_gemini_4_uses_hydrogen_300k_high_variant() -> None:
+def test_resolve_gemini_4_uses_hydrogen_medium() -> None:
     model = resolve_cursor_model(CursorModelKey.GEMINI_4.value)
     assert isinstance(model, ModelSelection)
     assert model.id == "gemini-4-hydrogen"
     assert {p.id: p.value for p in model.params} == {
         "context": "300k",
-        "reasoning_effort": "high",
+        "reasoning_effort": "medium",
     }
 
 
@@ -44,7 +44,7 @@ def test_resolve_grok_47_uses_xhigh_effort() -> None:
     assert {p.id: p.value for p in model.params} == {
         "context": "256k",
         "reasoning_effort": "xhigh",
-        "fast": "false",
+        "fast": "true",
     }
 
 

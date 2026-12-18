@@ -178,6 +178,7 @@ docker compose exec -T postgres psql -U bot tg_cursor_bot < backup.sql
 | Login Widget не появляется / 401 | BotFather `/setdomain` = host `WEBAPP_BASE_URL`; аккаунт в allowlist; кнопка «Открыть вход Telegram» — same-window OAuth с `#tgAuthResult` |
 | Mini App API 502 после recreate api | webapp nginx резолвит `api` через Docker DNS (`resolver 127.0.0.11`); если старый образ — `docker compose restart webapp` |
 | Voice WS рвётся без причины в UI | `docker compose logs api webapp` — искать JSON с `"action":"voice_session"` / `"error_code"` / `exception`; auth fail → 4401, rate limit → 4429 |
+| «Не удалось обработать голосовое» | `docker compose logs bot` — `Voice handling failed` / OpenAI `401`; при `TRANSCRIBE_FALLBACK=auto` бот уходит в локальный Whisper. Mini App realtime по-прежнему требует живой `OPENAI_API_KEY` |
 | Нет JSON-логов у api/worker | `configure_logging` на старте; `LOG_LEVEL`; ротация `json-file` 50m×5 в compose |
 | Conflict: terminated by other getUpdates | второй инстанс с тем же токеном |
 | Cursor error | `CURSOR_API_KEY`, GitHub подключён в dashboard |

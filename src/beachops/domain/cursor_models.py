@@ -106,7 +106,7 @@ def resolve_cursor_model(
                 params=(
                     ModelParam(id="context", value="256k"),
                     ModelParam(id="reasoning_effort", value="xhigh"),
-                    ModelParam(id="fast", value="false"),
+                    ModelParam(id="fast", value="true"),
                 ),
             )
         )
@@ -116,7 +116,7 @@ def resolve_cursor_model(
                 id="gemini-4-hydrogen",
                 params=(
                     ModelParam(id="context", value="300k"),
-                    ModelParam(id="reasoning_effort", value="high"),
+                    ModelParam(id="reasoning_effort", value="medium"),
                 ),
             )
         )

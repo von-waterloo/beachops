@@ -13,7 +13,7 @@ Pydantic-settings, `extra=ignore`: неизвестные ключи в `.env` �
 |------------|----------|
 | `TG_BOT_TOKEN` | Токен Telegram Bot от @BotFather |
 | `CURSOR_API_KEY` | API key из [Cursor Integrations](https://cursor.com/dashboard/integrations) |
-| `OPENAI_API_KEY` | Транскрипция голоса + эмбеддинги памяти |
+| `OPENAI_API_KEY` | Транскрипция голоса + эмбеддинги памяти; при 401 Telegram-голос уходит в локальный Whisper (`TRANSCRIBE_FALLBACK=auto`) |
 | `OWNER_USER_IDS` | Telegram ID владельцев; rollback / legacy approve |
 | `POSTGRES_PASSWORD` | пароль Postgres для docker compose |
 | `DATA_ENCRYPTION_KEY` | 32 байта base64url/hex для AES-256-GCM payload |
@@ -48,7 +48,7 @@ Docker compose переопределяет `DATABASE_URL` на `@postgres:5432`
 
 | Переменная | По умолчанию | Описание |
 |------------|--------------|----------|
-| `CURSOR_MODEL` | `grok-4.7` | UI-preset / fallback (Grok 4.7 extra-high); динамический каталог — `GET /v1/models` (кэш Redis). Запуск шлёт полный variant (`id`+params), не голое имя модели. |
+| `CURSOR_MODEL` | `grok-4.7` | UI-preset / fallback (Grok 4.7 extra-high, Fast); динамический каталог — `GET /v1/models` (кэш Redis). Запуск шлёт полный variant (`id`+params), не голое имя модели. |
 | `CURSOR_API_BASE_URL` | `https://api.cursor.com` | база Cloud Agents API v1 |
 | `CURSOR_API_KEY_MT2` | — (пусто) | второй Cursor API key — кнопка **🔑 mt2**; пусто = кнопка скрыта |
 | `CURSOR_API_KEY_MT3` | — (пусто) | третий Cursor API key — кнопка **🔑 mt3**; ряд токенов виден, если задан MT2 и/или MT3 |
@@ -77,6 +77,9 @@ Docker compose переопределяет `DATABASE_URL` на `@postgres:5432`
 | Переменная | По умолчанию | Описание |
 |------------|--------------|----------|
 | `TRANSCRIBE_MODEL` | `gpt-4o-mini-transcribe-2025-12-15` | STT для голосовых Telegram |
+| `TRANSCRIBE_FALLBACK` | `auto` | `auto` — локальный Whisper, если OpenAI STT недоступен (401/сеть/5xx); `off` — только OpenAI |
+| `LOCAL_TRANSCRIBE_MODEL` | `small` | модель faster-whisper для fallback (`tiny`/`base`/`small`/…) |
+| `LOCAL_TRANSCRIBE_DIR` | `/data/models/whisper` в Docker | кэш локальной модели; пусто = каталог HuggingFace по умолчанию |
 | `EMBEDDING_MODEL` | `text-embedding-3-small` | векторы памяти (1536 dim) |
 | `VOICE_REALTIME_MODEL` | `gpt-realtime` | WebSocket connect Realtime API (`session.type=realtime`) |
 | `VOICE_INPUT_TRANSCRIBE_MODEL` | `gpt-4o-transcribe` | nested `audio.input.transcription.model` |
