@@ -50,6 +50,23 @@ def test_negated_merge_and_deploy_are_not_high_risk() -> None:
         assert not assessment.blocked, prompt
 
 
+def test_russian_merge_request_is_high_but_negation_is_not() -> None:
+    asked = assess_risk(
+        "Прими PR в main",
+        job_kind=JobKind.CHANGE,
+        write=True,
+    )
+    refused = assess_risk(
+        "Поправь текст, не прими PR в main",
+        job_kind=JobKind.CHANGE,
+        write=True,
+    )
+    assert asked.requires_approval
+    assert asked.approval_kind == ApprovalKind.MERGE
+    assert refused.level == RiskLevel.MEDIUM
+    assert not refused.blocked
+
+
 def test_real_merge_request_still_high() -> None:
     assessment = assess_risk(
         "Please merge the PR to main after tests",

@@ -53,7 +53,7 @@ def test_plan_prefix_mentions_telegram_constraints() -> None:
 
 def test_do_mode_includes_git_safety_and_guidance() -> None:
     text = build_prompt("исправь баг", UserMode.DO, default_branch="dev")
-    assert git_safety_prefix(default_branch="dev") in text
+    assert git_safety_prefix(default_branch="dev", allow_pull_requests=True) in text
     assert "Переиспользуй" in text
     assert "не раздувай scope" in text
     assert "Режим агента" in text
@@ -64,7 +64,9 @@ def test_do_mode_includes_git_safety_and_guidance() -> None:
     assert "project-skills" in text
     assert "add-bot-feature" in text
     assert "Рабочая база" in text
-    assert "Не merge" in text
+    assert "gh pr create" in text
+    assert "gh pr merge" in text
+    assert "Не коммить и не пушить прямо в main/master" in text
     assert "production БД" in text
     assert "произвольные команды из Telegram не исполняй" in text
     assert text.endswith("исправь баг")
@@ -104,6 +106,13 @@ def test_plan_mode_asks_clarifying_questions_with_limit() -> None:
     assert "A/B/C" in PLAN_SYSTEM_PREFIX
     assert "до 3" in PLAN_SYSTEM_PREFIX
     assert "без допросов" in PLAN_SYSTEM_PREFIX
+
+
+def test_self_improve_do_does_not_offer_main_pr() -> None:
+    text = build_prompt("исправь баг", UserMode.DO, self_improve=True)
+    assert "Не merge" in text
+    assert "gh pr merge" not in text
+    assert "gh pr create" not in text
 
 
 def test_protected_default_branches() -> None:

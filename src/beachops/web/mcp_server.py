@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 
 from beachops.app_context import AppContext
 from beachops.services.ops_ssh import OpsSshError, OpsSshService, parse_ops_ssh_hosts
+from beachops.services.redaction import redact_text
 
 logger = logging.getLogger(__name__)
 
@@ -122,6 +123,19 @@ def _rpc_error(req_id: Any, code: int, message: str) -> dict:
     }
 
 
+def _audit_details(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    details: dict[str, Any] = {"host": arguments.get("host")}
+    if name == "ssh_exec":
+        command = str(arguments.get("command") or "").strip()
+        if command:
+            details["command"] = redact_text(command)[:500]
+    if name == "docker_logs":
+        container = str(arguments.get("container") or "").strip()
+        if container:
+            details["container"] = container[:200]
+    return details
+
+
 async def _call_tool(ops: OpsSshService, name: str, arguments: dict[str, Any]) -> str:
     if name == "ssh_exec":
         return await ops.ssh_exec(str(arguments.get("host") or ""), str(arguments.get("command") or ""))
@@ -180,15 +194,26 @@ async def mcp_rpc(
         arguments = params.get("arguments") or {}
         if not isinstance(arguments, dict):
             arguments = {}
+        details = _audit_details(name, arguments)
         try:
-            text = await _call_tool(ops, name, arguments)
             await context.audit.append(
                 actor_id=None,
                 event_type="mcp.tool",
                 action=name,
-                outcome="ok",
-                details={"host": arguments.get("host")},
+                outcome="started",
+                details=details,
             )
+            text = await _call_tool(ops, name, arguments)
+            try:
+                await context.audit.append(
+                    actor_id=None,
+                    event_type="mcp.tool",
+                    action=name,
+                    outcome="ok",
+                    details=details,
+                )
+            except Exception:
+                logger.exception("MCP audit failed after a successful tool call")
             return JSONResponse(
                 _rpc_result(
                     req_id,
@@ -196,6 +221,16 @@ async def mcp_rpc(
                 )
             )
         except OpsSshError as exc:
+            try:
+                await context.audit.append(
+                    actor_id=None,
+                    event_type="mcp.tool",
+                    action=name,
+                    outcome="error",
+                    details={**details, "error": redact_text(exc.message)[:300]},
+                )
+            except Exception:
+                logger.exception("MCP audit failed after a tool error")
             return JSONResponse(
                 _rpc_result(
                     req_id,
@@ -207,6 +242,13 @@ async def mcp_rpc(
             )
         except Exception:
             logger.exception("MCP tool failed: %s", name)
+            await context.audit.append(
+                actor_id=None,
+                event_type="mcp.tool",
+                action=name,
+                outcome="error",
+                details=details,
+            )
             return JSONResponse(_rpc_error(req_id, -32000, "tool failed"))
 
     if method.startswith("notifications/"):

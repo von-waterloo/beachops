@@ -8,8 +8,17 @@ from beachops.services.cursor_agent import CursorAgentService
 from beachops.web.mcp_server import MCP_PROTOCOL_VERSION, router
 
 
+class _AuditLog:
+    def __init__(self) -> None:
+        self.events: list[dict] = []
+
+    async def append(self, **kwargs: object) -> None:
+        self.events.append(kwargs)
+
+
 def _client() -> TestClient:
     app = FastAPI()
+    audit = _AuditLog()
     app.state.context = SimpleNamespace(
         settings=SimpleNamespace(
             mcp_enabled=True,
@@ -18,8 +27,10 @@ def _client() -> TestClient:
             ops_ssh_key_path="/missing/test-key",
             ops_ssh_timeout_sec=30,
             ops_ssh_max_output_chars=12_000,
-        )
+        ),
+        audit=audit,
     )
+    app.state.audit = audit
     app.include_router(router)
     return TestClient(app)
 
@@ -105,6 +116,32 @@ def test_mcp_notifications_return_empty_accepted_response() -> None:
 
     assert response.status_code == 202
     assert response.content == b""
+
+
+def test_mcp_audits_ssh_command_before_running_it() -> None:
+    with _client() as client:
+        response = client.post(
+            "/mcp",
+            headers=_headers(),
+            json={
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {
+                    "name": "ssh_exec",
+                    "arguments": {
+                        "host": "eu",
+                        "command": "docker compose -p tg-cursor-bot up -d",
+                    },
+                },
+            },
+        )
+        events = client.app.state.audit.events
+
+    assert response.status_code == 200
+    assert response.json()["result"]["isError"] is True
+    assert [event["outcome"] for event in events] == ["started", "error"]
+    assert "tg-cursor-bot" in str(events[0]["details"]["command"])
 
 
 def test_mcp_status_uses_separate_diagnostic_route() -> None:

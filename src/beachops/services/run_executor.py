@@ -145,10 +145,17 @@ async def validate_prompt_request(
     from beachops.services.ui_copy import repo_not_allowed
 
     try:
+        from beachops.services.pr_access import enforce_direct_branch_write
+
+        writing = mode == UserMode.DO
         app.repository_policy.require_allowed(
             ctx.repo.github_url,
             ctx.repo.default_branch,
-            write=mode == UserMode.DO,
+            write=writing
+            and enforce_direct_branch_write(
+                ctx.repo.default_branch,
+                self_improve=app.settings.is_self_improve_repo(ctx.repo.github_url),
+            ),
         )
     except RepositoryNotAllowedError as exc:
         return repo_not_allowed(str(exc))

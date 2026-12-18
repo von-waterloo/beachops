@@ -34,13 +34,20 @@ docker compose -p "$PROJECT" stop -t 30 bot || true
 docker compose -p "$PROJECT" up -d --no-deps --force-recreate --remove-orphans \
     bot worker api webapp
 
+app_ready() {
+    curl -fsS http://127.0.0.1:8080/health >/dev/null || return 1
+    bot="$(docker inspect -f '{{.State.Running}}' tg-cursor-bot-bot-1 2>/dev/null || echo false)"
+    worker="$(docker inspect -f '{{.State.Running}}' tg-cursor-bot-worker-1 2>/dev/null || echo false)"
+    [ "$bot" = "true" ] && [ "$worker" = "true" ]
+}
+
 for _ in $(seq 1 60); do
-    if curl -fsS http://127.0.0.1:8080/ready >/dev/null; then
+    if app_ready; then
         echo "BeachOps is ready"
         break
     fi
     sleep 5
 done
-curl -fsS http://127.0.0.1:8080/ready >/dev/null
+app_ready
 docker compose -p "$PROJECT" ps
 docker compose -p "$PROJECT" logs --tail=30 migrate bot worker api

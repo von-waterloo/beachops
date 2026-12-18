@@ -247,9 +247,12 @@ jobs:
       - name: Wait for health
         run: |
           set -euo pipefail
-          echo "Waiting for http://127.0.0.1:8080/ready ..."
+          echo "Waiting for http://127.0.0.1:8080/health and running bot/worker ..."
           for i in $(seq 1 60); do
-            if curl -sf http://127.0.0.1:8080/ready >/dev/null; then
+            bot_up="$(docker inspect -f '{{.State.Running}}' tg-cursor-bot-bot-1 2>/dev/null || echo false)"
+            worker_up="$(docker inspect -f '{{.State.Running}}' tg-cursor-bot-worker-1 2>/dev/null || echo false)"
+            if curl -sf http://127.0.0.1:8080/health >/dev/null \
+              && [ "$bot_up" = "true" ] && [ "$worker_up" = "true" ]; then
               echo "Ready after ~${i}x5s (sha=$DEPLOY_SHA reason=$DEPLOY_REASON)"
               exit 0
             fi
@@ -269,6 +272,19 @@ jobs:
           printf '%s\n' "$DEPLOY_REASON" > .deployed_reason
           rm -f .candidate_sha
           rm -f .candidate_reason
+
+      - name: Install app watchdog cron
+        run: |
+          set -euo pipefail
+          script="$PROD_DIR/scripts/ensure-beachops-up.sh"
+          chmod +x "$script"
+          current="$(crontab -l 2>/dev/null || true)"
+          if printf '%s\n' "$current" | grep -q "ensure-beachops-up.sh"; then
+            echo "Watchdog cron already installed"
+            exit 0
+          fi
+          printf '%s\n' "$current" "* * * * * $script" | crontab - \
+            || echo "Could not install watchdog cron" >&2
 
       - name: Show status
         if: success()
@@ -315,7 +331,10 @@ jobs:
           "${COMPOSE[@]}" up -d --no-deps --force-recreate \
             --remove-orphans bot worker api webapp
           for i in $(seq 1 60); do
-            if curl -sf http://127.0.0.1:8080/ready >/dev/null; then
+            bot_up="$(docker inspect -f '{{.State.Running}}' tg-cursor-bot-bot-1 2>/dev/null || echo false)"
+            worker_up="$(docker inspect -f '{{.State.Running}}' tg-cursor-bot-worker-1 2>/dev/null || echo false)"
+            if curl -sf http://127.0.0.1:8080/health >/dev/null \
+              && [ "$bot_up" = "true" ] && [ "$worker_up" = "true" ]; then
               echo "Previous application restored after ~${i}x5s"
               exit 0
             fi

@@ -31,8 +31,13 @@ _DEPLOY_RE = re.compile(
     r"\b(?:prod|production|live)\b"
 )
 _MERGE_RE = re.compile(
-    r"(?i)\b(?:merge|squash\s+and\s+merge|rebase\s+and\s+merge)\b"
+    r"(?i)(?:"
+    r"\b(?:merge|squash\s+and\s+merge|rebase\s+and\s+merge)\b"
     r".{0,40}\b(?:pr|pull\s+request|main|master|branch)\b"
+    r"|"
+    r"\b(?:прими|принять|смержи(?:ть)?|влить|влей|мёрж\w*|мерж\w*)\b"
+    r".{0,48}(?:\bpr\b|pull\s+request|\bmain\b|\bmaster\b|мейн)"
+    r")"
 )
 _PROD_DB_RE = re.compile(
     r"(?i)\b(?:update|insert|delete|alter|drop|truncate|migrate)\b"
@@ -58,7 +63,7 @@ _NEGATED_RISK_CLAUSE_RE = re.compile(
     r"(?:merge|deploy|release|promote|delete|destroy|force[- ]?push|roll\s*out)"
     r"(?:\s+\w+){0,8}"
     r"|"
-    r"(?:не\s+(?:надо\s+|нужно\s+)?(?:мерж\w*|депло\w*|рели\w*|удал\w*|пуш\w*)|"
+    r"(?:не\s+(?:надо\s+|нужно\s+)?(?:мерж\w*|прим\w*|смерж\w*|влить|влей|депло\w*|рели\w*|удал\w*|пуш\w*)|"
     r"без\s+(?:merge|merging|deploy(?:ment)?|деплоя|релиза)|"
     r"(?:merge|deploy|release|деплой|мерж)\s+не\s+(?:делай|нужен|нужно))"
     r"(?:\s+\w+){0,8}"

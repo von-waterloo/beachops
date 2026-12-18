@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import shlex
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,6 +15,80 @@ from pathlib import Path
 from beachops.services.redaction import redact_text
 
 logger = logging.getLogger(__name__)
+
+_BEACHOPS_MARKERS = ("tg-cursor-bot", "/home/const/tg-cursor-bot")
+_COMPOSE_MUTATIONS = frozenset({"up", "down", "stop", "restart", "rm", "kill", "create"})
+_DOCKER_MUTATIONS = frozenset({"stop", "rm", "kill", "restart", "pause", "update"})
+_CONTROL_PLANE_DENIED = (
+    "Эта команда остановила бы сам BeachOps. "
+    "Выкат своего кода — коммит и пуш в dev."
+)
+
+
+def _command_tokens(segment: str) -> list[str]:
+    try:
+        return shlex.split(segment, posix=True)
+    except ValueError:
+        return segment.split()
+
+
+def _compose_project(rest: list[str]) -> str | None:
+    for index, item in enumerate(rest):
+        if item in {"-p", "--project-name"} and index + 1 < len(rest):
+            return rest[index + 1]
+        if item.startswith("--project-name="):
+            return item.split("=", 1)[1]
+    return None
+
+
+def _segment_targets_beachops(tokens: list[str], *, in_beachops_dir: bool) -> bool:
+    for index, token in enumerate(tokens):
+        head = token.lower()
+        if head not in {"docker", "docker.exe", "docker-compose"}:
+            continue
+        rest = tokens[index + 1 :]
+        compose = head == "docker-compose" or bool(rest and rest[0].lower() == "compose")
+        mutations = _COMPOSE_MUTATIONS if compose else _DOCKER_MUTATIONS
+        if not any(item.lower().split("=", 1)[0] in mutations for item in rest):
+            continue
+        if any("tg-cursor-bot" in item.lower() for item in rest):
+            return True
+        if not compose:
+            continue
+        project = _compose_project(rest[1:] if rest and rest[0].lower() == "compose" else rest)
+        if project is None:
+            if in_beachops_dir:
+                return True
+            continue
+        if "tg-cursor-bot" in project.lower():
+            return True
+    return False
+
+
+def _cd_target(tokens: list[str]) -> str | None:
+    for index, token in enumerate(tokens):
+        if token == "cd" and index + 1 < len(tokens):
+            return tokens[index + 1]
+    return None
+
+
+def command_restarts_beachops(command: str) -> bool:
+    """True when a shell command mutates this BeachOps compose project.
+
+    A mutating docker verb counts only together with the project name, the
+    container name, or a ``cd`` into the BeachOps directory earlier in the
+    same shell. Logs of ``tg-cursor-bot-*`` next to another project's
+    ``compose up`` stay allowed.
+    """
+    in_beachops_dir = False
+    for segment in re.split(r"(?:&&|\|\||;|\n)", command):
+        tokens = _command_tokens(segment)
+        cd_target = _cd_target(tokens)
+        if cd_target is not None:
+            in_beachops_dir = "/home/const/tg-cursor-bot" in cd_target
+        if _segment_targets_beachops(tokens, in_beachops_dir=in_beachops_dir):
+            return True
+    return False
 
 
 @dataclass(frozen=True)
@@ -121,6 +196,8 @@ class OpsSshService:
         cmd = (command or "").strip()
         if not cmd:
             raise OpsSshError("command is required")
+        if command_restarts_beachops(cmd):
+            raise OpsSshError(_CONTROL_PLANE_DENIED)
         if not self.enabled:
             raise OpsSshError("SSH ops not configured (OPS_SSH_HOSTS / OPS_SSH_KEY_PATH)")
 

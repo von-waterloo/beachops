@@ -12,6 +12,10 @@ from beachops.domain.models import UserMode
 from beachops.domain.runtime import AgentRuntime
 from beachops.domain.security import Job, JobKind, JobStatus, RiskLevel
 from beachops.services.agent_slots import RunContext
+from beachops.services.pr_access import (
+    enforce_direct_branch_write,
+    high_risk_blocks_dispatch,
+)
 from beachops.services.redaction import redact_text
 from beachops.services.repository_policy import RepositoryNotAllowedError
 from beachops.services.runtime_router import choose_runtime
@@ -48,6 +52,11 @@ async def dispatch_prompt(
     kind = _job_kind(mode)
     repo = run_context.repo
     write = kind == JobKind.CHANGE
+    self_improve = app.settings.is_self_improve_repo(repo.github_url)
+    enforce_write = write and enforce_direct_branch_write(
+        repo.default_branch,
+        self_improve=self_improve,
+    )
     # Secret scan the full prompt (may include situation brief).
     redacted_prompt = redact_text(prompt).strip()
     # UI/job chip title: prefer the raw user utterance over injected brief.
@@ -71,7 +80,7 @@ async def dispatch_prompt(
         app.repository_policy.require_allowed(
             repo.github_url,
             repo.default_branch,
-            write=write,
+            write=enforce_write,
         )
     except RepositoryNotAllowedError as exc:
         job = await app.jobs.create(
@@ -90,9 +99,9 @@ async def dispatch_prompt(
         prompt,
         job_kind=kind,
         branch=repo.default_branch,
-        write=write,
+        write=enforce_write,
     )
-    if assessment.blocked or assessment.level == RiskLevel.HIGH:
+    if high_risk_blocks_dispatch(assessment, self_improve=self_improve):
         job = await app.jobs.create(
             actor_id,
             kind=kind,

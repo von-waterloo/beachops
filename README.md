@@ -159,7 +159,7 @@ python scripts/migrate_sqlite_to_postgres.py --sqlite .\data\bot.db
 
 ## Environment
 
-See [CONFIGURATION.md](./docs/CONFIGURATION.md) and `.env.example`. Short version: BotFather token, Cursor API key, OpenAI key, owner Telegram IDs, Postgres password, `DATA_ENCRYPTION_KEY`, and `REPOSITORY_POLICY_JSON` (empty list = open mode for any HTTPS GitHub URL; writes to `main`/`master` still forbidden).
+See [CONFIGURATION.md](./docs/CONFIGURATION.md) and `.env.example`. Short version: BotFather token, Cursor API key, OpenAI key, owner Telegram IDs, Postgres password, `DATA_ENCRYPTION_KEY`, and `REPOSITORY_POLICY_JSON` (empty list = open mode for any HTTPS GitHub URL; direct writes to `main`/`master` still forbidden, other repos can open a PR).
 
 ---
 

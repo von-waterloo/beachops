@@ -114,6 +114,11 @@ Cursor API key presets (`mt` / `mt2` / `mt3`).
 
 ## Security notes
 
+- `ssh_exec` отказывается останавливать или пересоздавать проект `tg-cursor-bot`
+  и каталог `/home/const/tg-cursor-bot` (`compose up/down/stop/restart/rm` и
+  `docker stop/rm/kill/restart`). `docker ps`, `docker logs`, `docker start` и
+  чужие проекты на том же хосте остаются разрешены. Выкат BeachOps — push в `dev`.
+- Команда пишется в аудит до выполнения.
 - Treat `MCP_BEARER_TOKEN` like a root-adjacent credential.
 - Keep `OPS_SSH_HOSTS` minimal; prefer a dedicated ops key with no interactive
   shell extras beyond what Docker/ops need.

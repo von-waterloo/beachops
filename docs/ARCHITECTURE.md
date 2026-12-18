@@ -96,15 +96,20 @@ Cloud agent id: префикс `bc-` (`domain/runtime.is_cloud_agent_id`).
 | **do** | `agent` | работа на базовой ветке (`work_on_current_branch`); для `main`/`master` — isolated branch + PR | нет | operator+ |
 
 **Write + git:** на обычной базе (`dev` и т.п.) — `work_on_current_branch=true`,
-`auto_create_pr=false`. На `main`/`master` — изолированная ветка + PR.
-Merge/deploy/force/delete/prod access блокируются policy и prompt. Исключение —
+`auto_create_pr=false`. На `main`/`master` у чужого репозитория do запускается
+как изолированная ветка + PR (`autoCreatePR`). Прямой push в `main`/`master`
+запрещён. Явная просьба в том же сообщении открывает PR (`gh pr create`, без
+merge) или принимает его (`gh pr merge`). Для `SELF_IMPROVE_REPO_URL` оба
+пути закрыты: выкат только пушем в `dev`. Deploy/force/delete/prod access
+по-прежнему блокируются. Исключение —
 opt-in `AGENT_SSH_*` (см. `docs/CONFIGURATION.md`, `docs/THREAT_MODEL.md`): читает
 docker-логи сконфигурированного хоста через `CloudAgentOptions.env_vars` +
 `domain/prompts.server_ssh_block`.
 
 **Репозитории:** пустой `REPOSITORY_POLICY_JSON` = открытый режим (любой HTTPS
 GitHub URL). Непустой allowlist по-прежнему ограничивает URL/ветки. Запись в
-`main`/`master` запрещена всегда. Добавление репо — `/repo add` или Mini App
+`main`/`master` запрещена как прямой push. У чужого репо do с этой базой открывает
+PR; у BeachOps задача блокируется. Добавление репо — `/repo add` или Mini App
 `POST /api/repos` (ветка редактируется через `PATCH /api/repos/{id}`).
 Ответ добавления сверяет URL с `GET /v1/repositories` активного токена Cursor:
 если репозитория нет в каталоге, клиент показывает ссылку на интеграции

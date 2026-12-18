@@ -49,14 +49,33 @@ PLAN_SYSTEM_PREFIX = """РЕЖИМ ПЛАН — исследуй репозит�
 
 """
 
-GIT_SAFETY_TEMPLATE = """Правила write-run BeachOps:
-- Рабочая база · `{default_branch}`. Коммить локально; push в dev — только по явной просьбе owner, не после каждого шага.
-- Не merge в main/master, не force-push, не удаляй ветки, не трогай main/master без явной просьбы.
-- Не deploy, не production БД/инфраструктура, не secrets/IAM и не обходи эти правила.
-- Shell — только локально в репо (чтение, сборка, тесты); произвольные команды из Telegram не исполняй.
-""" + OPS_MCP_HINT + """- Если задача требует запрещённого — скажи об этом и остановись.
-
+_GIT_SAFETY_HEAD = """Правила write-run BeachOps:
+- Рабочая база · `{default_branch}`. {push_rule}
 """
+
+_GIT_SAFETY_TAIL = (
+    "- Не force-push, не удаляй ветки.\n"
+    "- Не deploy, не production БД/инфраструктура, не secrets/IAM и не обходи эти правила.\n"
+    "- Shell — только локально в репо (чтение, сборка, тесты); произвольные команды из Telegram не исполняй.\n"
+    + OPS_MCP_HINT
+    + "- Если задача требует запрещённого — скажи об этом и остановись.\n\n"
+)
+
+GIT_SAFETY_TEMPLATE = (
+    _GIT_SAFETY_HEAD
+    + "- Не merge в main/master, не открывай PR в main/master и не трогай main/master.\n"
+    + _GIT_SAFETY_TAIL
+)
+
+GIT_SAFETY_PR_TEMPLATE = (
+    _GIT_SAFETY_HEAD
+    + "- Не коммить и не пушить прямо в main/master.\n"
+    + "- Если owner в этом сообщении явно просит открыть PR в main/master — "
+    + "открой его (`gh pr create`) и сам не принимай.\n"
+    + "- Если owner в этом сообщении явно просит принять или смержить PR в main/master — "
+    + "`gh pr merge`. Иначе PR не мержи.\n"
+    + _GIT_SAFETY_TAIL
+)
 
 SELF_IMPROVE_SAFETY = """Самосовершенствование BeachOps (этот репозиторий — сам control plane):
 - Не ломай доступ владельца: не убирай и не сужай OWNER_USER_IDS / ADMIN_USER_IDS /
@@ -132,9 +151,17 @@ def is_protected_default_branch(default_branch: str) -> bool:
     return (default_branch.strip() or "dev").lower() in PROTECTED_DEFAULT_BRANCHES
 
 
-def git_safety_prefix(*, default_branch: str) -> str:
+def git_safety_prefix(*, default_branch: str, allow_pull_requests: bool = False) -> str:
     branch = default_branch.strip() or "dev"
-    return GIT_SAFETY_TEMPLATE.format(default_branch=branch)
+    if is_protected_default_branch(branch):
+        push_rule = "Коммить локально в отдельную ветку, не в main/master."
+    else:
+        push_rule = (
+            f"Коммить локально; push в {branch} — только по явной просьбе owner, "
+            "не после каждого шага."
+        )
+    template = GIT_SAFETY_PR_TEMPLATE if allow_pull_requests else GIT_SAFETY_TEMPLATE
+    return template.format(default_branch=branch, push_rule=push_rule)
 
 
 def build_prompt(
@@ -163,7 +190,10 @@ def build_prompt(
         return f"{prefix}{body}"
     if mode == UserMode.DO:
         guidance = VOICE_DO_GUIDANCE if voice else DO_GUIDANCE
-        prefix = f"{git_safety_prefix(default_branch=default_branch)}{guidance}"
+        prefix = (
+            f"{git_safety_prefix(default_branch=default_branch, allow_pull_requests=not self_improve)}"
+            f"{guidance}"
+        )
         if self_improve:
             prefix = f"{SELF_IMPROVE_SAFETY}{prefix}"
         return f"{prefix}{body}"

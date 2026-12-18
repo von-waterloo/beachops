@@ -17,7 +17,7 @@ Pydantic-settings, `extra=ignore`: неизвестные ключи в `.env` �
 | `OWNER_USER_IDS` | Telegram ID владельцев; rollback / legacy approve |
 | `POSTGRES_PASSWORD` | пароль Postgres для docker compose |
 | `DATA_ENCRYPTION_KEY` | 32 байта base64url/hex для AES-256-GCM payload |
-| `REPOSITORY_POLICY_JSON` | пустой `{"repositories":[]}` = открытый режим (любой HTTPS GitHub URL); непустой список — строгий allowlist URL/веток. Запись в `main`/`master` запрещена всегда |
+| `REPOSITORY_POLICY_JSON` | пустой `{"repositories":[]}` = открытый режим (любой HTTPS GitHub URL); непустой список — строгий allowlist URL/веток. Прямая запись в `main`/`master` запрещена. У чужого репо с базой `main` do открывает PR; явная просьба в том же сообщении может открыть или принять PR. Репозиторий BeachOps (`SELF_IMPROVE_REPO_URL`) в `main` не пускается |
 
 Локально удобно также задать `DATABASE_URL` / `REDIS_URL` (в example уже есть).
 В Docker compose `DATABASE_URL` и `REDIS_URL` переопределяются сам.

@@ -20,10 +20,14 @@ async def approve_job(app: AppContext, job, kind: ApprovalKind) -> dict:
         )
         return {"status": "accepted", "job_id": job.id, "merged": False}
 
+    from beachops.services.pr_access import enforce_direct_branch_write
+
+    branch = job.branch or ""
+    self_improve = app.settings.is_self_improve_repo(job.repository_url or "")
     app.repository_policy.require_allowed(
         job.repository_url or "",
-        job.branch or "",
-        write=True,
+        branch,
+        write=enforce_direct_branch_write(branch, self_improve=self_improve),
     )
     source = app.payload_crypto.decrypt_json(job.payload_ciphertext or "")
     payload = app.payload_crypto.encrypt_json(

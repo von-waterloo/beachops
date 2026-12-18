@@ -166,6 +166,18 @@ docker compose exec -T postgres psql -U bot tg_cursor_bot < backup.sql
 3. `docker compose up -d --build`
 4. Обновить [CONFIGURATION.md](./CONFIGURATION.md) если добавлены env
 
+## Сторож контейнеров
+
+`scripts/ensure-beachops-up.sh` раз в минуту делает `docker start` только для
+`api`, `bot` и `worker`, если они в статусе Created. Остановленный вручную
+контейнер не трогает. Deploy prod ставит эту строку в cron пользователя runner,
+если её ещё нет. `restart: unless-stopped` не поднимает контейнер, который ни
+разу не стартовал.
+
+Проверка после выката смотрит `http://127.0.0.1:8080/health` и что контейнеры
+`bot` и `worker` запущены. `/health` проксируется в API; статика мини-аппа на
+этом пути не отвечает успехом, если API лежит.
+
 ## Troubleshooting
 
 | Симптом | Проверка |
